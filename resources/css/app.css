@@ -1,0 +1,31 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+@theme {
+    --font-sans: 'shabnam', serif, sans-serif;
+    --color-primary: #0D1C42 !important;
+    --color-secondary: #1E3E62 !important;
+    --color-border: #FCF1D0 !important;
+    --color-text: #FCF1D0 !important;
+    --color-accent: #BE3144 !important;
+    --color-btn: #BC0202 !important;
+}
+
+@layer components{
+    .btn-primary{
+        @apply rounded-md bg-btn px-4 py-2;
+    }
+    .btn-secondary{
+        @apply rounded-md border border-border px-4 py-2 bg-transparent;
+    }
+    .Title{
+        @apply text-text text-lg;
+    }
+}
+
+body{
+    background-color: #0D1C42 !important;
+    color: #FCF1D0; 
+}
