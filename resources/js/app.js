@@ -206,6 +206,108 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    const locationSettingsModal = get('locationSettingsModal');
+    const locationRows = get('locationFactorRows');
+    const locationSettingsMessage = get('locationSettingsMessage');
+
+    function closeLocationSettings() {
+        locationSettingsModal?.classList.add('hidden');
+        locationSettingsModal?.classList.remove('flex');
+    }
+
+    function addLocationRow(item = {}) {
+        if (!locationRows) return;
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-1 sm:grid-cols-[1fr_1fr_110px_auto] gap-2 rounded-lg border border-border p-2';
+        row.innerHTML = `
+            <input type="text" maxlength="100" placeholder="شهر" aria-label="شهر" class="location-city min-w-0 rounded-lg border border-border bg-primary px-3 py-2 text-sm text-white">
+            <input type="text" maxlength="100" placeholder="محله" aria-label="محله" class="location-neighborhood min-w-0 rounded-lg border border-border bg-primary px-3 py-2 text-sm text-white">
+            <input type="number" min="0.1" max="5" step="0.01" placeholder="ضریب" aria-label="ضریب" class="location-factor min-w-0 rounded-lg border border-border bg-primary px-3 py-2 text-sm text-white">
+            <button type="button" class="remove-location-row btn-secondary px-3 py-2 text-sm">حذف</button>`;
+        row.querySelector('.location-city').value = item.city || '';
+        row.querySelector('.location-neighborhood').value = item.neighborhood || '';
+        row.querySelector('.location-factor').value = item.factor ?? 1;
+        row.querySelector('.remove-location-row').addEventListener('click', () => row.remove());
+        locationRows.appendChild(row);
+    }
+
+    async function openLocationSettings() {
+        if (!locationSettingsModal) return;
+        locationSettingsModal.classList.remove('hidden');
+        locationSettingsModal.classList.add('flex');
+        if (locationSettingsMessage) locationSettingsMessage.classList.add('hidden');
+        if (locationRows) locationRows.innerHTML = '<p class="text-sm text-gray-300">در حال بارگذاری...</p>';
+        try {
+            const response = await fetch('/plugins/location/settings', {
+                headers: { 'Accept': 'application/json' }
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || 'بارگذاری تنظیمات ناموفق بود.');
+            get('locationDefaultFactor').value = data.default_factor ?? 1;
+            if (locationRows) locationRows.innerHTML = '';
+            Object.values(data.locations || {}).forEach(addLocationRow);
+            if (!Object.keys(data.locations || {}).length) addLocationRow();
+        } catch (error) {
+            if (locationRows) locationRows.innerHTML = '';
+            if (locationSettingsMessage) {
+                locationSettingsMessage.textContent = error.message;
+                locationSettingsMessage.className = 'text-sm text-red-300';
+            }
+        }
+    }
+
+    get('openLocationSettings')?.addEventListener('click', openLocationSettings);
+    get('closeLocationSettings')?.addEventListener('click', closeLocationSettings);
+    get('cancelLocationSettings')?.addEventListener('click', closeLocationSettings);
+    get('addLocationFactorRow')?.addEventListener('click', () => addLocationRow());
+    locationSettingsModal?.addEventListener('click', (event) => {
+        if (event.target === locationSettingsModal) closeLocationSettings();
+    });
+
+    get('locationSettingsForm')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const saveButton = get('saveLocationSettings');
+        const locations = [...(locationRows?.querySelectorAll('.grid') || [])].map((row) => ({
+            city: row.querySelector('.location-city')?.value.trim(),
+            neighborhood: row.querySelector('.location-neighborhood')?.value.trim(),
+            factor: row.querySelector('.location-factor')?.value,
+        })).filter((row) => row.city && row.neighborhood);
+
+        saveButton.disabled = true;
+        saveButton.textContent = 'در حال ذخیره...';
+        try {
+            const response = await fetch('/plugins/location/settings', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                },
+                body: JSON.stringify({
+                    default_factor: get('locationDefaultFactor').value,
+                    locations
+                })
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                const validation = result.errors ? Object.values(result.errors).flat().join(' ') : '';
+                throw new Error(validation || result.message || 'ذخیره ضرایب ناموفق بود.');
+            }
+            if (locationSettingsMessage) {
+                locationSettingsMessage.textContent = result.message || 'ذخیره شد.';
+                locationSettingsMessage.className = 'text-sm text-emerald-300';
+            }
+        } catch (error) {
+            if (locationSettingsMessage) {
+                locationSettingsMessage.textContent = error.message;
+                locationSettingsMessage.className = 'text-sm text-red-300';
+            }
+        } finally {
+            saveButton.disabled = false;
+            saveButton.textContent = 'ذخیره ضرایب';
+        }
+    });
+
     function showChartMessage(message, isError = false) {
         if (!staticsBox) return;
         staticsBox.innerHTML = '';

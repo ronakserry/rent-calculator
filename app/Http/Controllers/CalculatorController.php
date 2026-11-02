@@ -2,117 +2,250 @@
 
 namespace App\Http\Controllers;
 
-use App\Core\Core;
 use App\Http\Requests\CalculateRequest;
 use App\Models\Property;
-use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Collection;
 
 class CalculatorController extends Controller
 {
-    public function __invoke(
-        CalculateRequest $request,
-        Core $core
-    ): JsonResponse {
+    public function __invoke(CalculateRequest $request): JsonResponse
+    {
+        $data = $request->validated();
 
-        $input = $request->validated();
-
-        $amenities = $input['amenities'] ?? [];
-
-        // اطلاعات فرم فعلی کاربر
-        $payload = [
-            'city' => $input['city'],
-            'neighborhood' => $input['neighborhood'],
-
-            'price' => (int) round((float) $input['price']),
-
-            'property_type' => $input['propertyType'],
-
-            'area' => (int) $input['area'],
-
-            'usage' => $input['usage'],
-
-            'number_of_rooms' => (int) $input['rooms'],
-
-            'floor' => (int) ($input['floor'] ?? 0),
-
-            'construction_year' => (int) $input['year'],
-
-            'amenities' => [
-                'has_metro' => (bool) ($amenities['metro'] ?? false),
-                'has_school' => (bool) ($amenities['school'] ?? false),
-                'has_shopping_center' => (bool) ($amenities['malls'] ?? false),
-                'has_parking' => (bool) ($amenities['parking'] ?? false),
-                'has_storage' => (bool) ($amenities['storage'] ?? false),
-                'has_elevator' => (bool) ($amenities['elevator'] ?? false),
-                'has_hospital' => (bool) ($amenities['hospital'] ?? false),
-            ],
-        ];
-
-        $result = $core->execute(
-            'calculator.calculate',
-            $payload
-        );
-        $user = null;
-
-        if ($token = $request->cookie('login_token')) {
-
-            $user = User::query()
-                ->where('login_token', hash('sha256', $token))
-                ->first();
-        }
-        Property::query()->create([
-
-            'user_id' => $user?->id,
-
-            'is_seeded' => false,
-
-            'city' => $payload['city'],
-
-            'neighborhood' => $payload['neighborhood'],
-
-            'property_type' => $payload['property_type'],
-
-            'input_price' => $payload['price'],
-
-            'area' => $payload['area'],
-
-            'usage' => $payload['usage'],
-
-            'number_of_rooms' => $payload['number_of_rooms'],
-
-            'floor' => (string) $payload['floor'],
-
-            'construction_year' => $payload['construction_year'],
-
-            ...$payload['amenities'],
-
-            'total_deposit' => $result['estimated_full_deposit'],
-
-            'deposit_amount' => $result['estimated_deposit'],
-
-            'rent_amount' => $result['estimated_rent'],
-        ]);
+        $estimate = $this->calculateEstimate($data);
+        $similarResult = $this->findSimilarProperties($data);
 
         return response()->json([
-
             'success' => true,
+            'found' => $similarResult['properties']->isNotEmpty(),
 
-            'found' => false,
+            'message' => $similarResult['properties']->isNotEmpty()
+                ? 'تخمین انجام شد و املاک مشابه نیز پیدا شدند.'
+                : 'تخمین بر اساس اطلاعات فرم انجام شد؛ ملک مشابهی در دیتابیس پیدا نشد.',
 
-            'message' => $result['message'],
+            'estimated_full_deposit' => $estimate['full_deposit'],
+            'estimated_deposit' => $estimate['deposit'],
+            'estimated_rent' => $estimate['rent'],
 
-            'estimated_full_deposit' => $result['estimated_full_deposit'],
+            'similar_properties' => $this->formatSimilarProperties(
+                $similarResult['properties']
+            ),
 
-            'estimated_deposit' => $result['estimated_deposit'],
-
-            'estimated_rent' => $result['estimated_rent'],
-
-            'similar_properties' => [],
-
-            'estimate_source' => 'form_input',
-
-            'similar_properties_source' => null,
+            'estimate_source' => 'formula',
+            'similar_properties_source' => $similarResult['source'],
         ]);
     }
+
+
+    private function calculateEstimate(array $data): array
+    {
+        $basePricePerMeter = 20_000_000;
+        $depositPercentage = 0.70;
+        $conversionRate = 30_000;
+
+        $area = (float) ($data['area'] ?? 0);
+        $rooms = (int) ($data['rooms'] ?? 0);
+        $floor = (int) ($data['floor'] ?? 0);
+        $year = (int) ($data['year'] ?? 1405);
+
+        if ($area <= 0) {
+            throw new \InvalidArgumentException(
+                'متراژ واردشده معتبر نیست.'
+            );
+        }
+
+
+        $propertyTypeFactors = [
+            'apartment' => 1.00,
+            'villa' => 1.15,
+            'house' => 1.05,
+        ];
+
+        $propertyType = $data['propertyType'] ?? 'apartment';
+
+        $propertyTypeFactor = $propertyTypeFactors[$propertyType] ?? 1.00;
+
+
+        $roomFactors = [
+            0 => 0.95,
+            1 => 0.97,
+            2 => 1.00,
+            3 => 1.04,
+            4 => 1.08,
+        ];
+
+        $roomFactor = $roomFactors[$rooms] ?? 1.00;
+
+        $currentYear = 1405;
+
+        $buildingAge = max(0, $currentYear - $year);
+
+        $ageReduction = min(
+            $buildingAge * 0.005,
+            0.20
+        );
+
+        $ageFactor = 1 - $ageReduction;
+
+
+        $floorAdjustment = min(
+            abs($floor) * 0.005,
+            0.03
+        );
+
+        $floorFactor = $floor >= 0
+            ? 1 + $floorAdjustment
+            : 1 - $floorAdjustment;
+
+
+        $amenityFactors = [
+            'parking' => 0.02,
+            'storage' => 0.01,
+            'elevator' => 0.02,
+            'metro' => 0.01,
+            'school' => 0.005,
+            'malls' => 0.01,
+            'hospital' => 0.005,
+        ];
+
+        $amenityFactor = 1.00;
+
+        foreach ($amenityFactors as $amenity => $factor) {
+            $value = $data[$amenity] ?? false;
+
+            if (in_array($value, [true, 1, '1', 'on', 'yes'], true)) {
+                $amenityFactor += $factor;
+            }
+        }
+
+        $fullDeposit = $area
+            * $basePricePerMeter
+            * $propertyTypeFactor
+            * $roomFactor
+            * $ageFactor
+            * $floorFactor
+            * $amenityFactor;
+
+        $fullDeposit = (int) round($fullDeposit);
+
+        $deposit = (int) round(
+            $fullDeposit * $depositPercentage
+        );
+
+        $remainingDeposit = max(0, $fullDeposit - $deposit);
+
+        $rent = (int) round(
+            ($remainingDeposit / 1_000_000) * $conversionRate
+        );
+
+        return [
+            'full_deposit' => $fullDeposit,
+            'deposit' => $deposit,
+            'rent' => $rent,
+        ];
+    }
+
+    private function findSimilarProperties(array $data): array
+    {
+        $minArea = (int) floor($data['area'] * 0.8);
+        $maxArea = (int) ceil($data['area'] * 1.2);
+
+        $baseQuery = Property::query()
+            ->where('property_type', $data['propertyType'])
+            ->where('usage', $data['usage'])
+            ->whereNotNull('total_deposit')
+            ->where('total_deposit', '>', 0);
+
+
+        $properties = (clone $baseQuery)
+            ->where('city', $data['city'])
+            ->where('neighborhood', $data['neighborhood'])
+            ->whereBetween('area', [$minArea, $maxArea])
+            ->orderByRaw('ABS(area - ?)', [$data['area']])
+            ->orderByRaw(
+                'ABS(number_of_rooms - ?)',
+                [$data['rooms']]
+            )
+            ->orderByRaw(
+                'ABS(construction_year - ?)',
+                [$data['year']]
+            )
+            ->limit(6)
+            ->get();
+
+        if ($properties->isNotEmpty()) {
+            return [
+                'properties' => $properties,
+                'source' => 'neighborhood',
+            ];
+        }
+
+        $properties = (clone $baseQuery)
+            ->where('city', $data['city'])
+            ->orderByRaw('ABS(area - ?)', [$data['area']])
+            ->orderByRaw(
+                'ABS(number_of_rooms - ?)',
+                [$data['rooms']]
+            )
+            ->limit(6)
+            ->get();
+
+        if ($properties->isNotEmpty()) {
+            return [
+                'properties' => $properties,
+                'source' => 'city',
+            ];
+        }
+
+        $properties = (clone $baseQuery)
+            ->orderByRaw('ABS(area - ?)', [$data['area']])
+            ->orderByRaw(
+                'ABS(number_of_rooms - ?)',
+                [$data['rooms']]
+            )
+            ->limit(6)
+            ->get();
+
+        return [
+            'properties' => $properties,
+            'source' => $properties->isNotEmpty()
+                ? 'general_market'
+                : null,
+        ];
+    }
+
+    private function formatSimilarProperties(
+        Collection $properties
+    ): array {
+        $depositPercentage = 0.70;
+        $conversionRate = 30_000;
+
+        return $properties->map(function ($property) use (
+            $depositPercentage,
+            $conversionRate
+        ) {
+            $fullDeposit = (float) $property->total_deposit;
+
+            $deposit = (float) $property->deposit_amount > 0
+                ? (float) $property->deposit_amount
+                : $fullDeposit * $depositPercentage;
+
+            $rent = (float) $property->rent_amount > 0
+                ? (float) $property->rent_amount
+                : (
+                    max(0, $fullDeposit - $deposit) / 1_000_000
+                ) * $conversionRate;
+
+            return [
+                'id' => $property->id,
+                'area' => $property->area,
+                'number_of_rooms' => $property->number_of_rooms,
+                'full_deposit' => round($fullDeposit),
+                'deposit' => round($deposit),
+                'rent' => round($rent),
+            ];
+        })->values()->all();
+    }
 }
+
