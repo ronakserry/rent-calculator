@@ -301,19 +301,24 @@
 
                     </div>
                 </div>
-                <section class="statics mt-4">
+                <section class="statics">
                     <label class="mb-2 block">
                         مقایسه با خانه‌های مشابه در محله:
                     </label>
-                    <div class="staticsBox mt-4 space-y-3" id="staticsBox" aria-live="polite">
-                        <p class="text-center text-gray-300">
-                            با تغییر اطلاعات ملک، نتیجه به‌صورت خودکار به‌روزرسانی می‌شود.
-                        </p>
-                    </div>
+                    <div class="staticsBox" id="staticsBox"></div>
                 </section>
+                <div
+                    class="staticsBox mt-4 space-y-3"
+                    id="staticsBox"
+                >
+                    <p class="text-center text-gray-300">
+                        برای مشاهده خانه‌های مشابه، ابتدا محاسبه را انجام دهید.
+                    </p>
             </div>
         </div>
     </section>
+
+    @include('AddModule')
 
 </body>
 </html>

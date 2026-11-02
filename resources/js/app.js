@@ -99,20 +99,111 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
 
-    addBtn?.addEventListener('click', () => {
-        const addModal = get('addPropertyModal');
-        if (addModal) {
-            addModal.classList.remove('hidden');
-            addModal.classList.add('flex');
+    const pluginManagerModal = get('pluginManagerModal');
+    const addPluginModal = get('addPluginModal');
+    const pluginMessage = get('pluginManagerMessage');
 
-        } else {
+    function openPluginManager() {
+        if (!pluginManagerModal) return;
+        pluginManagerModal.classList.remove('hidden');
+        pluginManagerModal.classList.add('flex');
+        get('closePluginManager')?.focus();
+    }
 
-            console.warn(
-                'پنجره افزودن ملک پیدا نشد.'
-            );
+    function closePluginManager() {
+        if (!pluginManagerModal) return;
+        pluginManagerModal.classList.add('hidden');
+        pluginManagerModal.classList.remove('flex');
+        addBtn?.focus();
+    }
 
+    function openAddPluginModal() {
+        if (!addPluginModal) return;
+        addPluginModal.classList.remove('hidden');
+        addPluginModal.classList.add('flex');
+        get('closeAddPluginModal')?.focus();
+    }
+
+    function closeAddPluginModal() {
+        if (!addPluginModal) return;
+        addPluginModal.classList.add('hidden');
+        addPluginModal.classList.remove('flex');
+        get('openAddPluginModal')?.focus();
+    }
+
+    addBtn?.addEventListener('click', openPluginManager);
+    get('closePluginManager')?.addEventListener('click', closePluginManager);
+    get('closePluginManagerFooter')?.addEventListener('click', closePluginManager);
+    get('openAddPluginModal')?.addEventListener('click', openAddPluginModal);
+    get('closeAddPluginModal')?.addEventListener('click', closeAddPluginModal);
+    get('closeAddPluginFooter')?.addEventListener('click', closeAddPluginModal);
+
+    pluginManagerModal?.addEventListener('click', (event) => {
+        if (event.target === pluginManagerModal) closePluginManager();
+    });
+    addPluginModal?.addEventListener('click', (event) => {
+        if (event.target === addPluginModal) closeAddPluginModal();
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            if (addPluginModal && !addPluginModal.classList.contains('hidden')) {
+                closeAddPluginModal();
+            } else {
+                closePluginManager();
+            }
+        }
+    });
+
+    pluginManagerModal?.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-plugin-toggle]');
+        if (!button || button.disabled) return;
+
+        const pluginName = button.dataset.pluginToggle;
+        const enabled = button.dataset.enabled !== '1';
+        button.disabled = true;
+        button.textContent = 'در حال ذخیره...';
+        if (pluginMessage) {
+            pluginMessage.classList.add('hidden');
+            pluginMessage.textContent = '';
         }
 
+        try {
+            const response = await fetch(`/plugins/${encodeURIComponent(pluginName)}/status`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                },
+                body: JSON.stringify({ enabled })
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.message || 'ذخیره وضعیت پلاگین ناموفق بود.');
+
+            button.dataset.enabled = enabled ? '1' : '0';
+            button.textContent = enabled ? 'غیرفعال کردن' : 'فعال کردن';
+            const card = button.closest('[data-plugin-card]');
+            const status = card?.querySelector('[data-plugin-status]');
+            if (status) {
+                status.textContent = enabled ? 'فعال' : 'غیرفعال';
+                status.className = enabled
+                    ? 'rounded-full px-3 py-1 text-xs bg-emerald-500/15 text-emerald-300'
+                    : 'rounded-full px-3 py-1 text-xs bg-gray-500/20 text-gray-300';
+            }
+            if (pluginMessage) {
+                pluginMessage.textContent = enabled ? 'پلاگین با موفقیت فعال شد.' : 'پلاگین با موفقیت غیرفعال شد.';
+                pluginMessage.className = 'mt-3 text-sm text-emerald-300';
+            }
+        } catch (error) {
+            button.textContent = enabled ? 'فعال کردن' : 'غیرفعال کردن';
+            if (pluginMessage) {
+                pluginMessage.textContent = error.message;
+                pluginMessage.className = 'mt-3 text-sm text-red-300';
+            }
+        } finally {
+            button.disabled = false;
+        }
     });
 
     function showChartMessage(message, isError = false) {
@@ -527,99 +618,91 @@ document.addEventListener('DOMContentLoaded', () => {
         );
     }
     
-    let calculationTimer = null;
-    let activeCalculation = null;
-    let lastSubmittedPayload = '';
-
-    async function calculate({ automatic = false } = {}) {
-        if (!calculateBtn || calculateBtn.disabled) return;
-
-        const data = getFormData();
-        if (!validateForm(data)) {
-            if (!automatic) clearResults();
-            return;
-        }
-
-        const payloadKey = JSON.stringify(data);
-        if (automatic && payloadKey === lastSubmittedPayload) return;
-
-        if (activeCalculation) activeCalculation.abort();
-        const requestController = new AbortController();
-        activeCalculation = requestController;
-        clearResults();
-
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
-        const originalText = calculateBtn.textContent;
-        calculateBtn.disabled = true;
-        calculateBtn.textContent = automatic ? 'در حال به‌روزرسانی...' : 'در حال محاسبه...';
-        showChartMessage('در حال بررسی خانه‌های مشابه...');
-
-        try {
-            const response = await fetch(calculateEndpoint, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken || ''
-                },
-                body: JSON.stringify(data),
-                signal: requestController.signal
-            });
-            const result = await response.json();
-            if (!response.ok) {
-                let errorMessage = result.message || 'محاسبه قیمت انجام نشد.';
-                if (result.errors) errorMessage = Object.values(result.errors).flat().join(' ');
-                throw new Error(errorMessage);
-            }
-            if (result.success !== true) throw new Error(result.message || 'پاسخ سرور معتبر نیست.');
-
-            // Ignore a response if the user changed the form while it was in flight.
-            if (JSON.stringify(getFormData()) !== payloadKey) return;
-            lastSubmittedPayload = payloadKey;
-            renderResults(result);
-        } catch (error) {
-            if (error.name === 'AbortError') return;
-            console.error('Calculation error:', error);
+    calculateBtn?.addEventListener(
+        'click',
+        async (event) => {
+            event.preventDefault();
+            if (calculateBtn.disabled) return;
             clearResults();
-            showChartMessage(error.message || 'در دریافت اطلاعات خطایی رخ داد.', true);
-        } finally {
-            if (activeCalculation === requestController) {
-                calculateBtn.disabled = false;
-                calculateBtn.textContent = originalText;
+            const data = getFormData();
+            if (!validateForm(data)) {
+                return;
             }
+            const csrfToken = document.querySelector(
+                'meta[name="csrf-token"]'
+            )?.content;
+            const originalText =
+                calculateBtn.textContent;
+            calculateBtn.disabled = true;
+            calculateBtn.textContent =
+                'در حال محاسبه...';
+            showChartMessage(
+                'در حال بررسی خانه‌های مشابه...'
+            );
+
+            try {
+                const response = await fetch(
+                    calculateEndpoint,
+                    {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type':
+                                'application/json',
+                            'Accept':
+                                'application/json',
+                            'X-CSRF-TOKEN':
+                                csrfToken || ''
+                        },
+                        body: JSON.stringify(data)
+                    }
+                );
+                const result = await response.json();
+                if (!response.ok) {
+                    let errorMessage =
+                        result.message ||
+                        'محاسبه قیمت انجام نشد.';
+                    if (result.errors) {
+                        errorMessage = Object.values(
+                            result.errors
+                        )
+                            .flat()
+                            .join(' ');
+                    }
+                    throw new Error(errorMessage);
+                }
+                if (result.success !== true) {
+                    throw new Error(
+                        result.message ||
+                        'پاسخ سرور معتبر نیست.'
+                    );
+                }
+                renderResults(result);
+                console.log(
+                    'Calculation result:',
+                    result
+                );
+
+            } catch (error) {
+                console.error(
+                    'Calculation error:',
+                    error
+                );
+                clearResults();
+                showChartMessage(
+                    error.message ||
+                    'در دریافت اطلاعات خطایی رخ داد.',
+                    true
+                );
+
+            } finally {
+
+                calculateBtn.disabled = false;
+                calculateBtn.textContent =
+                    originalText;
+
+            }
+
         }
-    }
-
-    calculateBtn?.addEventListener('click', (event) => {
-        event.preventDefault();
-        calculate();
-    });
-
-    // Recalculate automatically whenever the user changes a field.
-    const formFieldIds = [
-        'city', 'neighborhood', 'price', 'propertyType', 'area',
-        'usage', 'rooms', 'floor', 'year', 'metro', 'school',
-        'malls', 'parking', 'storage', 'elevator', 'hospital'
-    ];
-
-    const scheduleAutomaticCalculation = () => {
-        clearTimeout(calculationTimer);
-        lastSubmittedPayload = '';
-        clearResults();
-        const data = getFormData();
-        // Wait until required values are valid; do not show validation errors while typing.
-        if (!data.price || data.price <= 0 || !data.area || data.area <= 0) {
-            showChartMessage('با تکمیل قیمت و متراژ، نتیجه به‌صورت خودکار نمایش داده می‌شود.');
-            return;
-        }
-        calculationTimer = setTimeout(() => calculate({ automatic: true }), 500);
-    };
-
-    formFieldIds.forEach((id) => {
-        const field = get(id);
-        if (!field) return;
-        field.addEventListener('input', scheduleAutomaticCalculation);
-        field.addEventListener('change', scheduleAutomaticCalculation);
-    });
+    );
 
 });

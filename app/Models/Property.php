@@ -15,6 +15,7 @@ class Property extends Model
         'city',
         'neighborhood',
         'property_type',
+        'input_price',
         'area',
         'number_of_rooms',
         'usage',
@@ -51,4 +52,3 @@ class Property extends Model
         return $this->belongsTo(User::class);
     }
 }
-
