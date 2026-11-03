@@ -8,9 +8,6 @@ use Illuminate\Http\Request;
 
 class PluginController extends Controller
 {
-    /**
-     * نمایش فهرست پلاگین‌های آماده برنامه
-     */
     public function index(PluginManager $manager): JsonResponse
     {
         return response()->json([
@@ -18,9 +15,6 @@ class PluginController extends Controller
         ]);
     }
 
-    /**
-     * فعال یا غیرفعال کردن یک پلاگین
-     */
     public function toggle(
         Request $request,
         string $plugin,

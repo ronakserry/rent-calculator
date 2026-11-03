@@ -5,6 +5,7 @@ namespace App\Core;
 use App\Core\Contracts\PluginInterface;
 use App\Plugins\Calculator\RentalCalculatorPlugin;
 use App\Plugins\Location\LocationPlugin;
+use App\Plugins\PluginDefinitionRepository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Storage;
 
@@ -35,7 +36,8 @@ class PluginManager
 
     public function __construct(
         private PluginRegistry $registry,
-        private Container $container
+        private Container $container,
+        private PluginDefinitionRepository $definitions
     ) {
     }
 
@@ -44,6 +46,7 @@ class PluginManager
         $states = $this->states();
         $result = [];
 
+        // پلاگین‌های پیش‌فرض
         foreach (self::CATALOG as $id => $plugin) {
             $enabled = (bool) (
                 $states[$id] ?? $plugin['default']
@@ -51,8 +54,13 @@ class PluginManager
 
             $commands = [];
 
-            if ($plugin['class'] && class_exists($plugin['class'])) {
-                $instance = $this->container->make($plugin['class']);
+            if (
+                $plugin['class'] &&
+                class_exists($plugin['class'])
+            ) {
+                $instance = $this->container->make(
+                    $plugin['class']
+                );
 
                 if ($instance instanceof PluginInterface) {
                     $commands = array_keys(
@@ -68,32 +76,71 @@ class PluginManager
                 'description' => $plugin['description'],
                 'commands' => $commands,
                 'enabled' => $enabled,
+                'custom' => false,
+            ];
+        }
+
+        // پلاگین‌های سفارشی
+        foreach ($this->definitions->all() as $plugin) {
+            $id = $plugin['id'] ?? null;
+
+            if (!$id) {
+                continue;
+            }
+
+            $result[] = [
+                'id' => $id,
+                'name' => $id,
+                'title' => $plugin['title'] ?? 'پلاگین سفارشی',
+                'description' => $plugin['description'] ?? '',
+                'commands' => [],
+                'enabled' => (bool) ($states[$id] ?? true),
+                'custom' => true,
+                'category' => $plugin['category'] ?? 'other',
+                'kind' => $plugin['kind'] ?? 'tool',
+                'fields' => $plugin['fields'] ?? [],
             ];
         }
 
         return $result;
     }
 
+    /**
+     * بررسی فعال بودن پلاگین
+     */
     public function isEnabled(string $plugin): bool
     {
-        if (!isset(self::CATALOG[$plugin])) {
+        $states = $this->states();
+
+        if (isset(self::CATALOG[$plugin])) {
+            return (bool) (
+                $states[$plugin] ??
+                self::CATALOG[$plugin]['default']
+            );
+        }
+
+        if ($this->definitions->find($plugin) === null) {
             return false;
         }
 
-        $states = $this->states();
-
-        return (bool) (
-            $states[$plugin] ?? self::CATALOG[$plugin]['default']
-        );
+        return (bool) ($states[$plugin] ?? true);
     }
 
-    public function setEnabled(string $plugin, bool $enabled): bool
-    {
-        if (!isset(self::CATALOG[$plugin])) {
+
+    public function setEnabled(
+        string $plugin,
+        bool $enabled
+    ): bool {
+        $isBuiltIn = isset(self::CATALOG[$plugin]);
+
+        $isCustom = $this->definitions->find($plugin) !== null;
+
+        if (!$isBuiltIn && !$isCustom) {
             return false;
         }
 
         $states = $this->states();
+
         $states[$plugin] = $enabled;
 
         $saved = Storage::disk('local')->put(
@@ -116,18 +163,26 @@ class PluginManager
         $this->registry->unregisterAll();
 
         foreach (self::CATALOG as $id => $plugin) {
-            if (!$this->isEnabled($id) || !$plugin['class']) {
+            if (
+                !$this->isEnabled($id) ||
+                !$plugin['class']
+            ) {
                 continue;
             }
 
-            $instance = $this->container->make($plugin['class']);
+            $instance = $this->container->make(
+                $plugin['class']
+            );
 
             if (!$instance instanceof PluginInterface) {
                 continue;
             }
 
             foreach ($instance->getCommands() as $command => $handler) {
-                $this->registry->register($command, $handler);
+                $this->registry->register(
+                    $command,
+                    $handler
+                );
             }
         }
     }
