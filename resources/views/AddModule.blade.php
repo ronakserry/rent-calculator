@@ -127,48 +127,33 @@
 
 </div>
 
-
 <div id="addPluginModal"
      class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/80 p-4"
      role="dialog"
      aria-modal="true"
      aria-labelledby="addPluginTitle">
 
-    <section class="w-full max-w-lg rounded-2xl border border-border bg-secondary p-5 shadow-2xl">
-
+    <section class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-secondary p-5 shadow-2xl">
         <header class="mb-5 flex items-center justify-between gap-3">
-
             <h2 id="addPluginTitle" class="text-lg font-bold">
-                پلاگین‌های قابل مدیریت
+                ساخت پلاگین جدید
             </h2>
-
             <button type="button"
                     id="closeAddPluginModal"
                     class="rounded-lg px-3 py-2 text-xl text-gray-300"
                     aria-label="بستن">
                 &times;
             </button>
-
         </header>
-
-        <p class="text-sm leading-7 text-gray-300">
-            پلاگین‌های موجود و نصب شده اینجا هستن
-        </p>
-
-        <footer class="mt-6 flex justify-end">
-
-            <button type="button"
-                    id="closeAddPluginFooter"
-                    class="btn-primary px-5">
-                بستن
-            </button>
-
-        </footer>
-
+        <form id="customPluginForm"
+              action="{{ route('plugins.store') }}"
+              method="POST"
+              class="space-y-5">
+            @csrf
+            @include('plugins.builder')
+        </form>
     </section>
-
 </div>
-
 
 <div id="locationSettingsModal"
      class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/80 p-4"

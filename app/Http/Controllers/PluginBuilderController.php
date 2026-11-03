@@ -43,6 +43,20 @@ class PluginBuilderController extends Controller
                 ]),
             ],
 
+            'operation' => [
+                'nullable',
+                Rule::in([
+                    'sum',
+                    'subtract',
+                    'multiply',
+                    'divide',
+                    'average',
+                    'percentage',
+                ]),
+            ],
+
+            'result_label' => ['nullable', 'string', 'max:100'],
+
             'trigger' => [
                 'required',
                 Rule::in(['manual', 'event', 'schedule']),
@@ -73,6 +87,8 @@ class PluginBuilderController extends Controller
                     'toggle',
                 ]),
             ],
+
+            'fields.*.required' => ['nullable', 'boolean'],
         ]);
 
         $plugin = $repository->create($validated);

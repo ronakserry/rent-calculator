@@ -37,6 +37,17 @@ class PluginDefinitionRepository
     {
         $plugins = $this->all();
 
+        $fields = [];
+
+        foreach (($data['fields'] ?? []) as $index => $field) {
+            $fields[] = [
+                'key' => 'field_' . ($index + 1),
+                'name' => $field['name'],
+                'type' => $field['type'],
+                'required' => (bool) ($field['required'] ?? false),
+            ];
+        }
+
         $plugin = [
             'id' => 'custom-' . Str::uuid()->toString(),
             'title' => $data['name'],
@@ -44,7 +55,9 @@ class PluginDefinitionRepository
             'category' => $data['category'],
             'icon' => $data['icon'] ?? 'puzzle',
             'kind' => $data['kind'],
-            'fields' => $data['fields'] ?? [],
+            'fields' => $fields,
+            'operation' => $data['operation'] ?? 'sum',
+            'result_label' => $data['result_label'] ?? 'نتیجه',
             'trigger' => $data['trigger'] ?? 'manual',
             'visibility' => $data['visibility'] ?? 'all',
             'created_at' => now()->toISOString(),
@@ -67,3 +80,4 @@ class PluginDefinitionRepository
         return $plugin;
     }
 }
+
