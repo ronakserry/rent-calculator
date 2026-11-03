@@ -46,7 +46,6 @@ class PluginManager
         $states = $this->states();
         $result = [];
 
-        // پلاگین‌های پیش‌فرض
         foreach (self::CATALOG as $id => $plugin) {
             $enabled = (bool) (
                 $states[$id] ?? $plugin['default']
@@ -80,7 +79,6 @@ class PluginManager
             ];
         }
 
-        // پلاگین‌های سفارشی
         foreach ($this->definitions->all() as $plugin) {
             $id = $plugin['id'] ?? null;
 
@@ -105,9 +103,6 @@ class PluginManager
         return $result;
     }
 
-    /**
-     * بررسی فعال بودن پلاگین
-     */
     public function isEnabled(string $plugin): bool
     {
         $states = $this->states();
@@ -158,34 +153,52 @@ class PluginManager
         return $saved;
     }
 
-    public function syncRegistry(): void
-    {
-        $this->registry->unregisterAll();
+    
+public function syncRegistry(): void
+{
+    $this->registry->unregisterAll();
+    foreach (self::CATALOG as $id => $plugin) {
+        if (
+            !$this->isEnabled($id) ||
+            !$plugin['class']
+        ) {
+            continue;
+        }
 
-        foreach (self::CATALOG as $id => $plugin) {
-            if (
-                !$this->isEnabled($id) ||
-                !$plugin['class']
-            ) {
-                continue;
-            }
+        $instance = $this->container->make(
+            $plugin['class']
+        );
 
-            $instance = $this->container->make(
-                $plugin['class']
+        if (!$instance instanceof PluginInterface) {
+            continue;
+        }
+
+        foreach ($instance->getCommands() as $command => $handler) {
+            $this->registry->register(
+                $command,
+                $handler
             );
-
-            if (!$instance instanceof PluginInterface) {
-                continue;
-            }
-
-            foreach ($instance->getCommands() as $command => $handler) {
-                $this->registry->register(
-                    $command,
-                    $handler
-                );
-            }
         }
     }
+
+    $customHandler = \App\Plugins\Custom\CustomPluginHandler::class;
+
+    foreach ($this->definitions->all() as $plugin) {
+        $id = $plugin['id'] ?? null;
+
+        if (!$id || !$this->isEnabled($id)) {
+            continue;
+        }
+
+        $command = 'custom.' . $id;
+
+        $this->registry->register(
+            $command,
+            $customHandler
+        );
+    }
+}
+
 
     private function states(): array
     {

@@ -911,3 +911,203 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
 });
+
+
+// Custom Plugin Builder
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('customPluginForm');
+
+    if (!form) return;
+
+    const fieldsContainer = document.getElementById('customPluginFields');
+    const addFieldButton = document.getElementById('addCustomPluginField');
+    const message = document.getElementById('customPluginMessage');
+    const saveButton = document.getElementById('saveCustomPlugin');
+    const modal = document.getElementById('addPluginModal');
+
+    let fieldCounter = 0;
+
+    function showMessage(text, isError = false) {
+        if (!message) return;
+
+        message.textContent = text;
+        message.classList.remove('hidden');
+
+        message.classList.toggle('text-red-400', isError);
+        message.classList.toggle('text-green-400', !isError);
+    }
+
+    function addField() {
+        if (!fieldsContainer) return;
+
+        fieldCounter++;
+
+        const field = document.createElement('div');
+        field.className =
+            'rounded-lg border border-border bg-primary p-3 space-y-3';
+
+        const heading = document.createElement('div');
+        heading.className = 'flex items-center justify-between';
+
+        const title = document.createElement('span');
+        title.className = 'text-sm font-semibold';
+        title.textContent = 'فیلد ' + fieldCounter;
+
+        const removeButton = document.createElement('button');
+        removeButton.type = 'button';
+        removeButton.className = 'text-sm text-red-400';
+        removeButton.textContent = 'حذف فیلد';
+
+        removeButton.addEventListener('click', function () {
+            field.remove();
+        });
+
+        heading.append(title, removeButton);
+
+        const nameLabel = document.createElement('label');
+        nameLabel.className = 'block text-sm';
+        nameLabel.textContent = 'عنوان فیلد';
+
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.name = `fields[${fieldCounter}][name]`;
+        nameInput.required = true;
+        nameInput.maxLength = 60;
+        nameInput.placeholder = 'مثلاً مبلغ اجاره';
+        nameInput.className =
+            'w-full rounded-lg border border-border bg-secondary px-3 py-2 text-white';
+
+        nameLabel.appendChild(nameInput);
+
+        const typeLabel = document.createElement('label');
+        typeLabel.className = 'block text-sm';
+        typeLabel.textContent = 'نوع ورودی';
+
+        const typeSelect = document.createElement('select');
+        typeSelect.name = `fields[${fieldCounter}][type]`;
+        typeSelect.required = true;
+        typeSelect.className =
+            'w-full rounded-lg border border-border bg-secondary px-3 py-2 text-white';
+
+        const types = [
+            ['number', 'عدد'],
+            ['text', 'متن کوتاه'],
+            ['textarea', 'متن بلند'],
+            ['date', 'تاریخ'],
+            ['select', 'فهرست انتخاب'],
+            ['toggle', 'روشن / خاموش']
+        ];
+
+        types.forEach(([value, label]) => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = label;
+            typeSelect.appendChild(option);
+        });
+
+        typeLabel.appendChild(typeSelect);
+
+        const requiredLabel = document.createElement('label');
+        requiredLabel.className = 'flex items-center gap-2 text-sm';
+
+        const requiredInput = document.createElement('input');
+        requiredInput.type = 'checkbox';
+        requiredInput.name = `fields[${fieldCounter}][required]`;
+        requiredInput.value = '1';
+
+        const requiredText = document.createElement('span');
+        requiredText.textContent = 'این فیلد اجباری باشد';
+
+        requiredLabel.append(requiredInput, requiredText);
+
+        field.append(
+            heading,
+            nameLabel,
+            typeLabel,
+            requiredLabel
+        );
+
+        fieldsContainer.appendChild(field);
+    }
+
+    addFieldButton?.addEventListener('click', addField);
+
+    // فرم حداقل یک ورودی عددی داشته باشد.
+    if (fieldsContainer.children.length === 0) {
+        addField();
+    }
+
+    form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+
+        if (!form.reportValidity()) return;
+
+        const originalText = saveButton?.textContent;
+
+        if (saveButton) {
+            saveButton.disabled = true;
+            saveButton.textContent = 'در حال ثبت...';
+        }
+
+        if (message) {
+            message.classList.add('hidden');
+        }
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: new FormData(form)
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || result.success !== true) {
+                let errorMessage =
+                    result.message || 'ثبت پلاگین انجام نشد.';
+
+                if (result.errors) {
+                    errorMessage = Object.values(result.errors)
+                        .flat()
+                        .join(' ');
+                }
+
+                throw new Error(errorMessage);
+            }
+
+            showMessage(
+                result.message || 'پلاگین با موفقیت ساخته شد.'
+            );
+
+            form.reset();
+            fieldsContainer.replaceChildren();
+            fieldCounter = 0;
+            addField();
+
+            // پنجره پس از نمایش پیام موفقیت بسته می‌شود.
+            setTimeout(function () {
+                if (modal) {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                }
+
+                message?.classList.add('hidden');
+            }, 1200);
+
+        } catch (error) {
+            showMessage(
+                error.message || 'خطا در ثبت پلاگین',
+                true
+            );
+        } finally {
+            if (saveButton) {
+                saveButton.disabled = false;
+                saveButton.textContent =
+                    originalText || 'ثبت پلاگین';
+            }
+        }
+    });
+});

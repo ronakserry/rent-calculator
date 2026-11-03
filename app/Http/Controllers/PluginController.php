@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Core\CommandRouter;
 use App\Core\PluginManager;
+use App\Plugins\PluginDefinitionRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class PluginController extends Controller
 {
@@ -40,6 +43,47 @@ class PluginController extends Controller
             'success' => true,
             'message' => 'وضعیت پلاگین تغییر کرد.',
             'plugins' => $manager->all(),
+        ]);
+    }
+
+    public function execute(
+        Request $request,
+        string $plugin,
+        PluginManager $manager,
+        PluginDefinitionRepository $definitions,
+        CommandRouter $router
+    ): JsonResponse {
+        $definition = $definitions->find($plugin);
+
+        if (!$definition) {
+            return response()->json([
+                'success' => false,
+                'message' => 'پلاگین موردنظر پیدا نشد.',
+            ], 404);
+        }
+
+        if (!$manager->isEnabled($plugin)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'این پلاگین غیرفعال است.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'values' => ['required', 'array'],
+        ]);
+
+        $result = $router->dispatch(
+            'custom.' . $plugin,
+            [
+                'plugin_id' => $plugin,
+                'values' => $validated['values'],
+            ]
+        );
+
+        return response()->json([
+            'success' => true,
+            'result' => $result,
         ]);
     }
 }

@@ -29,3 +29,6 @@ Route::post('/login', [UserController::class, 'login'])
 
 Route::post('/logout', [UserController::class, 'logout'])
     ->name('logout');
+
+Route::post('/plugins/{plugin}/execute', [PluginController::class, 'execute'])
+    ->name('plugins.execute');
