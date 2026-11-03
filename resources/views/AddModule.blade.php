@@ -33,7 +33,7 @@
             <button type="button"
                     id="openAddPluginModal"
                     class="btn-primary px-4 py-2">
-                + مشاهده پلاگین‌ها
+                + اضافه کردن پلاگین
             </button>
         </div>
 
