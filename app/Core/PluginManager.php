@@ -20,14 +20,14 @@ class PluginManager
 
         'location' => [
             'title' => 'ضرایب مکانی',
-            'description' => 'اعمال ضریب شهر و محله در محاسبه.',
+            'description' => 'اعمال ضریب هر محله',
             'class' => LocationPlugin::class,
             'default' => true,
         ],
 
         'similar-properties' => [
             'title' => 'مقایسه املاک مشابه',
-            'description' => 'استفاده از دیتابیس فقط برای نمایش نمونه‌های مشابه.',
+            'description' => 'مقایسه املاک با املاک مشابه ثبت شده',
             'class' => null,
             'default' => true,
         ],
