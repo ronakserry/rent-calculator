@@ -10,23 +10,31 @@ class RentalCalculatorService
     {
         $this->rentRate = (int) config(
             'rentcal.rent_per_million_deposit',
-            30_000
+            30000
         );
     }
 
     public function calculate(array $data): array
     {
+        $basePrice = (float) ($data['price'] ?? 0);
+
+        if ($basePrice <= 0) {
+            throw new \InvalidArgumentException(
+                'قیمت واردشده معتبر نیست.'
+            );
+        }
+
         $factor = $this->calculateFactor($data);
 
-        $basePrice = (float) $data['price'];
         $estimatedFullDeposit = $basePrice * $factor;
+
         $estimatedDeposit = $estimatedFullDeposit * 0.70;
+
         $estimatedRent = (
-            ($estimatedFullDeposit - $estimatedDeposit) / 1_000_000
+            ($estimatedFullDeposit - $estimatedDeposit) / 1000000
         ) * $this->rentRate;
 
         return [
-
             'mode' => 'form_input_estimation',
 
             'estimated_full_deposit' => (int) round(
@@ -41,7 +49,9 @@ class RentalCalculatorService
                 $estimatedRent
             ),
 
-            'base_full_deposit' => (int) round($basePrice),
+            'base_full_deposit' => (int) round(
+                $basePrice
+            ),
 
             'factor' => round($factor, 3),
 
@@ -55,9 +65,14 @@ class RentalCalculatorService
 
     private function calculateFactor(array $data): float
     {
-        $neighborhoodKey = trim($data['city'])
-            . '|'
-            . trim($data['neighborhood']);
+
+        $city = trim((string) ($data['city'] ?? ''));
+
+        $neighborhood = trim(
+            (string) ($data['neighborhood'] ?? '')
+        );
+
+        $neighborhoodKey = $city . '|' . $neighborhood;
 
         $neighborhoodFactors = config(
             'rentcal.neighborhood_factors',
@@ -66,7 +81,10 @@ class RentalCalculatorService
 
         $factor = (float) (
             $neighborhoodFactors[$neighborhoodKey]
-            ?? config('rentcal.default_neighborhood_factor', 1.0)
+            ?? config(
+                'rentcal.default_neighborhood_factor',
+                1.0
+            )
         );
 
         $amenityFactors = config(
@@ -74,10 +92,15 @@ class RentalCalculatorService
             []
         );
 
+        $amenities = $data['amenities'] ?? [];
+
         foreach ($amenityFactors as $field => $weight) {
-
-            if (!empty($data['amenities'][$field])) {
-
+            if (
+                filter_var(
+                    $amenities[$field] ?? false,
+                    FILTER_VALIDATE_BOOLEAN
+                )
+            ) {
                 $factor += (float) $weight;
             }
         }
@@ -87,18 +110,30 @@ class RentalCalculatorService
             1405
         );
 
+        $constructionYear = (int) (
+            $data['construction_year']
+            ?? $data['year']
+            ?? 0
+        );
+
+        if (
+            $constructionYear < 1300
+            || $constructionYear > $currentYear
+        ) {
+            throw new \InvalidArgumentException(
+                'سال ساخت واردشده معتبر نیست.'
+            );
+        }
         $age = max(
             0,
-            $currentYear - (int) $data['construction_year']
+            $currentYear - $constructionYear
         );
 
         $ageReduction = min(
-
             $age * (float) config(
                 'rentcal.building_age_reduction_per_year',
                 0.005
             ),
-
             (float) config(
                 'rentcal.max_building_age_reduction',
                 0.15
@@ -108,9 +143,7 @@ class RentalCalculatorService
         $factor *= (1 - $ageReduction);
 
         return max(
-
             (float) config('rentcal.min_factor', 0.5),
-
             min(
                 $factor,
                 (float) config('rentcal.max_factor', 1.5)
