@@ -6,19 +6,44 @@ use App\Core\PluginManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class PluginController
+class PluginController extends Controller
 {
-    public function toggle(Request $request, string $plugin, PluginManager $manager): JsonResponse
+    /**
+     * نمایش فهرست پلاگین‌های آماده برنامه
+     */
+    public function index(PluginManager $manager): JsonResponse
     {
+        return response()->json([
+            'plugins' => $manager->all(),
+        ]);
+    }
+
+    /**
+     * فعال یا غیرفعال کردن یک پلاگین
+     */
+    public function toggle(
+        Request $request,
+        string $plugin,
+        PluginManager $manager
+    ): JsonResponse {
         $validated = $request->validate([
             'enabled' => ['required', 'boolean'],
         ]);
 
-        if (!$manager->setEnabled($plugin, (bool) $validated['enabled'])) {
-            return response()->json(['message' => 'پلاگین موردنظر پیدا نشد.'], 404);
+        $updated = $manager->setEnabled(
+            $plugin,
+            (bool) $validated['enabled']
+        );
+
+        if (!$updated) {
+            return response()->json([
+                'success' => false,
+                'message' => 'پلاگین موردنظر پیدا نشد.',
+            ], 404);
         }
 
         return response()->json([
+            'success' => true,
             'message' => 'وضعیت پلاگین تغییر کرد.',
             'plugins' => $manager->all(),
         ]);

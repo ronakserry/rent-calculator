@@ -9,7 +9,6 @@ class LocationFactorService
     public function all(): array
     {
         $path = storage_path(self::FILE);
-        // سازگاری با فایل تنظیمات نسخه قبلی؛ پس از ذخیره، فقط نام جدید استفاده می‌شود.
         if (!is_file($path)) {
             $legacyPath = storage_path('app/shiraz-location-factors.json');
             if (is_file($legacyPath)) {
@@ -65,6 +64,10 @@ class LocationFactorService
 
     private function key(string $city, string $neighborhood): string
     {
-        return mb_strtolower(trim($city) . '|' . trim($neighborhood));
+        $value = trim($city) . '|' . trim($neighborhood);
+    
+        return function_exists('mb_strtolower')
+            ? mb_strtolower($value, 'UTF-8')
+            : strtolower($value);
     }
 }

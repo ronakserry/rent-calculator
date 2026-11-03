@@ -808,3 +808,107 @@ document.addEventListener('DOMContentLoaded', () => {
     );
 
 });
+
+
+document.addEventListener('DOMContentLoaded', function () {
+
+    const modal = document.getElementById('pluginModal');
+    const openButton = document.getElementById('add');
+    const closeButton = document.getElementById('closePluginModal');
+    const list = document.getElementById('pluginList');
+    const message = document.getElementById('pluginMessage');
+
+    if (!modal || !openButton || !closeButton || !list) {
+        return;
+    }
+
+    async function loadPlugins() {
+        list.textContent = 'در حال دریافت اطلاعات از سرور...';
+        message.textContent = '';
+
+        try {
+            const response = await fetch('/plugins', {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json'
+                }
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || 'دریافت پلاگین‌ها ناموفق بود.'
+                );
+            }
+
+            list.replaceChildren();
+
+            if (!Array.isArray(result.plugins) || result.plugins.length === 0) {
+                list.textContent = 'هیچ پلاگینی ثبت نشده است.';
+                return;
+            }
+
+            result.plugins.forEach(function (plugin) {
+
+                const row = document.createElement('div');
+
+                row.className =
+                    'rounded-lg border border-border p-4';
+
+                const title = document.createElement('h3');
+                title.className = 'font-bold';
+                title.textContent = plugin.name;
+
+                const description = document.createElement('p');
+                description.className = 'mt-1 text-sm text-gray-300';
+                description.textContent = plugin.description;
+
+                const module = document.createElement('p');
+                module.className = 'mt-2 text-xs text-gray-400';
+                module.textContent = 'ماژول: ' + plugin.module;
+
+                const status = document.createElement('p');
+                status.className = 'mt-2 text-xs';
+
+                status.textContent = plugin.enabled
+                    ? 'وضعیت: فعال'
+                    : 'وضعیت: غیرفعال';
+
+                row.append(title, description, module, status);
+                list.appendChild(row);
+            });
+
+        } catch (error) {
+            list.textContent = error.message;
+            message.textContent = 'خطا در ارتباط با سرور';
+        }
+    }
+
+    openButton.addEventListener('click', function () {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        loadPlugins();
+    });
+
+    function closeModal() {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+
+    closeButton.addEventListener('click', closeModal);
+
+    modal.addEventListener('click', function (event) {
+        if (event.target === modal) {
+            closeModal();
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+            closeModal();
+        }
+    });
+
+});

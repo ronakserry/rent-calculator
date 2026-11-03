@@ -10,6 +10,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
+@include('AddModule')
 <body class="min-h-screen bg-primary text-white">
 
     <section class="centre mx-auto mt-8 h-auto w-3/4 rounded-xl bg-secondary p-6 shadow-xl">

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Core\Core;
+use App\Core\PluginManager;
 use App\Http\Requests\CalculateRequest;
 use App\Models\Property;
 use Illuminate\Http\JsonResponse;
@@ -9,243 +11,169 @@ use Illuminate\Support\Collection;
 
 class CalculatorController extends Controller
 {
-    public function __invoke(CalculateRequest $request): JsonResponse
-    {
+    public function __invoke(
+        CalculateRequest $request,
+        PluginManager $plugins,
+        Core $core
+    ): JsonResponse {
+
+        if (!$plugins->isEnabled('calculator')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'پلاگین محاسبه‌گر غیرفعال است. ابتدا آن را از بخش Add فعال کنید.',
+            ], 403);
+        }
+
         $data = $request->validated();
 
-        $estimate = $this->calculateEstimate($data);
-        $similarResult = $this->findSimilarProperties($data);
+        $data['amenities'] = $data['amenities'] ?? [];
 
-        return response()->json([
-            'success' => true,
-            'found' => $similarResult['properties']->isNotEmpty(),
+        $data['location_factor'] = 1.0;
 
-            'message' => $similarResult['properties']->isNotEmpty()
-                ? 'تخمین انجام شد و املاک مشابه نیز پیدا شدند.'
-                : 'تخمین بر اساس اطلاعات فرم انجام شد؛ ملک مشابهی در دیتابیس پیدا نشد.',
+        if ($plugins->isEnabled('location')) {
 
-            'estimated_full_deposit' => $estimate['full_deposit'],
-            'estimated_deposit' => $estimate['deposit'],
-            'estimated_rent' => $estimate['rent'],
+            $location = $core->execute(
+                'location.factor',
+                [
+                    'city' => $data['city'],
+                    'neighborhood' => $data['neighborhood'],
+                ]
+            );
 
-            'similar_properties' => $this->formatSimilarProperties(
-                $similarResult['properties']
-            ),
-
-            'estimate_source' => 'formula',
-            'similar_properties_source' => $similarResult['source'],
-        ]);
-    }
-
-
-    private function calculateEstimate(array $data): array
-    {
-        $basePricePerMeter = 20_000_000;
-        $depositPercentage = 0.70;
-        $conversionRate = 30_000;
-
-        $area = (float) ($data['area'] ?? 0);
-        $rooms = (int) ($data['rooms'] ?? 0);
-        $floor = (int) ($data['floor'] ?? 0);
-        $year = (int) ($data['year'] ?? 1405);
-
-        if ($area <= 0) {
-            throw new \InvalidArgumentException(
-                'متراژ واردشده معتبر نیست.'
+            $data['location_factor'] = (float) (
+                $location['factor'] ?? 1.0
             );
         }
 
-
-        $propertyTypeFactors = [
-            'apartment' => 1.00,
-            'villa' => 1.15,
-            'house' => 1.05,
-        ];
-
-        $propertyType = $data['propertyType'] ?? 'apartment';
-
-        $propertyTypeFactor = $propertyTypeFactors[$propertyType] ?? 1.00;
-
-
-        $roomFactors = [
-            0 => 0.95,
-            1 => 0.97,
-            2 => 1.00,
-            3 => 1.04,
-            4 => 1.08,
-        ];
-
-        $roomFactor = $roomFactors[$rooms] ?? 1.00;
-
-        $currentYear = 1405;
-
-        $buildingAge = max(0, $currentYear - $year);
-
-        $ageReduction = min(
-            $buildingAge * 0.005,
-            0.20
+        $estimate = $core->execute(
+            'calculator.calculate',
+            $data
         );
 
-        $ageFactor = 1 - $ageReduction;
+        $similarProperties = $plugins->isEnabled('similar-properties')
+            ? $this->findSimilarProperties($data)
+            : collect();
 
+        return response()->json([
+            'success' => true,
 
-        $floorAdjustment = min(
-            abs($floor) * 0.005,
-            0.03
-        );
+            'found' => $similarProperties->isNotEmpty(),
 
-        $floorFactor = $floor >= 0
-            ? 1 + $floorAdjustment
-            : 1 - $floorAdjustment;
+            'message' => !$plugins->isEnabled('similar-properties')
+                ? 'محاسبه انجام شد؛ مقایسه املاک مشابه غیرفعال است.'
+                : (
+                    $similarProperties->isNotEmpty()
+                        ? 'محاسبه انجام شد و املاک مشابه نیز پیدا شدند.'
+                        : 'محاسبه انجام شد؛ ملک مشابهی در دیتابیس پیدا نشد.'
+                ),
 
+            'estimated_full_deposit' => $estimate['estimated_full_deposit'],
 
-        $amenityFactors = [
-            'parking' => 0.02,
-            'storage' => 0.01,
-            'elevator' => 0.02,
-            'metro' => 0.01,
-            'school' => 0.005,
-            'malls' => 0.01,
-            'hospital' => 0.005,
-        ];
+            'estimated_deposit' => $estimate['estimated_deposit'],
 
-        $amenityFactor = 1.00;
+            'estimated_rent' => $estimate['estimated_rent'],
 
-        foreach ($amenityFactors as $amenity => $factor) {
-            $value = $data[$amenity] ?? false;
+            'factor' => $estimate['factor'],
 
-            if (in_array($value, [true, 1, '1', 'on', 'yes'], true)) {
-                $amenityFactor += $factor;
-            }
-        }
+            'similar_properties' => $this->formatSimilarProperties(
+                $similarProperties
+            ),
 
-        $fullDeposit = $area
-            * $basePricePerMeter
-            * $propertyTypeFactor
-            * $roomFactor
-            * $ageFactor
-            * $floorFactor
-            * $amenityFactor;
+            'estimate_source' => 'current_form_input',
 
-        $fullDeposit = (int) round($fullDeposit);
-
-        $deposit = (int) round(
-            $fullDeposit * $depositPercentage
-        );
-
-        $remainingDeposit = max(0, $fullDeposit - $deposit);
-
-        $rent = (int) round(
-            ($remainingDeposit / 1_000_000) * $conversionRate
-        );
-
-        return [
-            'full_deposit' => $fullDeposit,
-            'deposit' => $deposit,
-            'rent' => $rent,
-        ];
+            'similar_properties_source' => $similarProperties->isNotEmpty()
+                ? 'database_comparison_only'
+                : null,
+        ]);
     }
 
-    private function findSimilarProperties(array $data): array
+    private function findSimilarProperties(array $data): Collection
     {
-        $minArea = (int) floor($data['area'] * 0.8);
-        $maxArea = (int) ceil($data['area'] * 1.2);
+        $area = (int) $data['area'];
 
-        $baseQuery = Property::query()
+        $minArea = max(
+            1,
+            (int) floor($area * 0.8)
+        );
+
+        $maxArea = (int) ceil($area * 1.2);
+
+        $query = Property::query()
             ->where('property_type', $data['propertyType'])
             ->where('usage', $data['usage'])
             ->whereNotNull('total_deposit')
-            ->where('total_deposit', '>', 0);
+            ->where('total_deposit', '>', 0)
+            ->whereBetween('area', [$minArea, $maxArea]);
 
-
-        $properties = (clone $baseQuery)
+        $sameNeighborhood = (clone $query)
             ->where('city', $data['city'])
             ->where('neighborhood', $data['neighborhood'])
-            ->whereBetween('area', [$minArea, $maxArea])
-            ->orderByRaw('ABS(area - ?)', [$data['area']])
+            ->orderByRaw('ABS(area - ?)', [$area])
             ->orderByRaw(
                 'ABS(number_of_rooms - ?)',
-                [$data['rooms']]
-            )
-            ->orderByRaw(
-                'ABS(construction_year - ?)',
-                [$data['year']]
+                [(int) $data['rooms']]
             )
             ->limit(6)
             ->get();
 
-        if ($properties->isNotEmpty()) {
-            return [
-                'properties' => $properties,
-                'source' => 'neighborhood',
-            ];
+        if ($sameNeighborhood->isNotEmpty()) {
+            return $sameNeighborhood;
         }
 
-        $properties = (clone $baseQuery)
+        $sameCity = (clone $query)
             ->where('city', $data['city'])
-            ->orderByRaw('ABS(area - ?)', [$data['area']])
+            ->orderByRaw('ABS(area - ?)', [$area])
             ->orderByRaw(
                 'ABS(number_of_rooms - ?)',
-                [$data['rooms']]
+                [(int) $data['rooms']]
             )
             ->limit(6)
             ->get();
 
-        if ($properties->isNotEmpty()) {
-            return [
-                'properties' => $properties,
-                'source' => 'city',
-            ];
+        if ($sameCity->isNotEmpty()) {
+            return $sameCity;
         }
 
-        $properties = (clone $baseQuery)
-            ->orderByRaw('ABS(area - ?)', [$data['area']])
+        return (clone $query)
+            ->orderByRaw('ABS(area - ?)', [$area])
             ->orderByRaw(
                 'ABS(number_of_rooms - ?)',
-                [$data['rooms']]
+                [(int) $data['rooms']]
             )
             ->limit(6)
             ->get();
-
-        return [
-            'properties' => $properties,
-            'source' => $properties->isNotEmpty()
-                ? 'general_market'
-                : null,
-        ];
     }
 
     private function formatSimilarProperties(
         Collection $properties
     ): array {
-        $depositPercentage = 0.70;
-        $conversionRate = 30_000;
 
-        return $properties->map(function ($property) use (
-            $depositPercentage,
-            $conversionRate
-        ) {
+        return $properties->map(function (Property $property): array {
+
             $fullDeposit = (float) $property->total_deposit;
 
             $deposit = (float) $property->deposit_amount > 0
                 ? (float) $property->deposit_amount
-                : $fullDeposit * $depositPercentage;
+                : $fullDeposit * 0.70;
 
             $rent = (float) $property->rent_amount > 0
                 ? (float) $property->rent_amount
                 : (
-                    max(0, $fullDeposit - $deposit) / 1_000_000
-                ) * $conversionRate;
+                    max(0, $fullDeposit - $deposit) / 1000000
+                ) * (int) config(
+                    'rentcal.rent_per_million_deposit',
+                    30000
+                );
 
             return [
                 'id' => $property->id,
                 'area' => $property->area,
                 'number_of_rooms' => $property->number_of_rooms,
-                'full_deposit' => round($fullDeposit),
-                'deposit' => round($deposit),
-                'rent' => round($rent),
+                'full_deposit' => (int) round($fullDeposit),
+                'deposit' => (int) round($deposit),
+                'rent' => (int) round($rent),
             ];
+
         })->values()->all();
     }
 }
-

@@ -9,20 +9,15 @@ class PluginRegistry
 {
     private array $handlers = [];
 
-    public function register(
-        string $command,
-        string $handlerClass
-    ): void {
+    public function register(string $command, string $handlerClass): void
+    {
         if (!class_exists($handlerClass)) {
             throw new PluginRegisterException(
                 "Handler class not found: {$handlerClass}"
             );
         }
 
-        if (!is_subclass_of(
-            $handlerClass,
-            CommandHandlerInterface::class
-        )) {
+        if (!is_subclass_of($handlerClass, CommandHandlerInterface::class)) {
             throw new PluginRegisterException(
                 "Invalid handler: {$handlerClass}"
             );
@@ -40,6 +35,11 @@ class PluginRegistry
     public function unregister(string $command): void
     {
         unset($this->handlers[$command]);
+    }
+
+    public function unregisterAll(): void
+    {
+        $this->handlers = [];
     }
 
     public function get(string $command): ?string

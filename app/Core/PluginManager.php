@@ -3,105 +3,148 @@
 namespace App\Core;
 
 use App\Core\Contracts\PluginInterface;
+use App\Plugins\Calculator\RentalCalculatorPlugin;
+use App\Plugins\Location\LocationPlugin;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Facades\Storage;
 
 class PluginManager
 {
-    /** @var array<string, PluginInterface> */
-    private array $plugins = [];
+    private const CATALOG = [
+        'calculator' => [
+            'title' => 'محاسبه‌گر رهن و اجاره',
+            'description' => 'محاسبه مبلغ رهن و اجاره با اطلاعات واردشده در فرم.',
+            'class' => RentalCalculatorPlugin::class,
+            'default' => true,
+        ],
 
-    /** @var array<string, bool> */
-    private array $enabled = [];
+        'location' => [
+            'title' => 'ضرایب مکانی',
+            'description' => 'اعمال ضریب شهر و محله در محاسبه.',
+            'class' => LocationPlugin::class,
+            'default' => true,
+        ],
 
-    public function __construct(private PluginRegistry $registry)
-    {
+        'similar-properties' => [
+            'title' => 'مقایسه املاک مشابه',
+            'description' => 'استفاده از دیتابیس فقط برای نمایش نمونه‌های مشابه.',
+            'class' => null,
+            'default' => true,
+        ],
+    ];
+
+    public function __construct(
+        private PluginRegistry $registry,
+        private Container $container
+    ) {
     }
 
-    public function register(PluginInterface $plugin): void
+    public function all(): array
     {
-        $name = $plugin->getName();
-        if (isset($this->plugins[$name])) {
-            return;
+        $states = $this->states();
+        $result = [];
+
+        foreach (self::CATALOG as $id => $plugin) {
+            $enabled = (bool) (
+                $states[$id] ?? $plugin['default']
+            );
+
+            $commands = [];
+
+            if ($plugin['class'] && class_exists($plugin['class'])) {
+                $instance = $this->container->make($plugin['class']);
+
+                if ($instance instanceof PluginInterface) {
+                    $commands = array_keys(
+                        $instance->getCommands()
+                    );
+                }
+            }
+
+            $result[] = [
+                'id' => $id,
+                'name' => $id,
+                'title' => $plugin['title'],
+                'description' => $plugin['description'],
+                'commands' => $commands,
+                'enabled' => $enabled,
+            ];
         }
 
-        $this->plugins[$name] = $plugin;
-        $states = $this->readStates();
-        $this->enabled[$name] = (bool) ($states[$name] ?? true);
-
-        if ($this->enabled[$name]) {
-            $this->registerCommands($plugin);
-        }
+        return $result;
     }
 
-    public function setEnabled(string $name, bool $enabled): bool
+    public function isEnabled(string $plugin): bool
     {
-        $plugin = $this->plugins[$name] ?? null;
-        if (!$plugin) {
+        if (!isset(self::CATALOG[$plugin])) {
             return false;
         }
 
-        if ($enabled) {
-            $this->registerCommands($plugin);
-        } else {
-            foreach (array_keys($plugin->getCommands()) as $command) {
-                $this->registry->unregister($command);
-            }
-        }
+        $states = $this->states();
 
-        $this->enabled[$name] = $enabled;
-        $states = $this->readStates();
-        $states[$name] = $enabled;
-        $this->writeStates($states);
-
-        return true;
+        return (bool) (
+            $states[$plugin] ?? self::CATALOG[$plugin]['default']
+        );
     }
 
-    private function registerCommands(PluginInterface $plugin): void
+    public function setEnabled(string $plugin, bool $enabled): bool
     {
-        foreach ($plugin->getCommands() as $command => $handler) {
-            if ($this->registry->get($command) === null) {
+        if (!isset(self::CATALOG[$plugin])) {
+            return false;
+        }
+
+        $states = $this->states();
+        $states[$plugin] = $enabled;
+
+        $saved = Storage::disk('local')->put(
+            'plugins.json',
+            json_encode(
+                $states,
+                JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE
+            )
+        );
+
+        if ($saved) {
+            $this->syncRegistry();
+        }
+
+        return $saved;
+    }
+
+    public function syncRegistry(): void
+    {
+        $this->registry->unregisterAll();
+
+        foreach (self::CATALOG as $id => $plugin) {
+            if (!$this->isEnabled($id) || !$plugin['class']) {
+                continue;
+            }
+
+            $instance = $this->container->make($plugin['class']);
+
+            if (!$instance instanceof PluginInterface) {
+                continue;
+            }
+
+            foreach ($instance->getCommands() as $command => $handler) {
                 $this->registry->register($command, $handler);
             }
         }
     }
 
-
-    private function readStates(): array
+    private function states(): array
     {
-        $path = storage_path('app/plugin-manager.json');
-        if (!is_file($path)) {
+        $disk = Storage::disk('local');
+
+        if (!$disk->exists('plugins.json')) {
             return [];
         }
 
-        $decoded = json_decode((string) file_get_contents($path), true);
-        return is_array($decoded) ? $decoded : [];
-    }
-
-    private function writeStates(array $states): void
-    {
-        $path = storage_path('app/plugin-manager.json');
-        $directory = dirname($path);
-        if (!is_dir($directory)) {
-            mkdir($directory, 0755, true);
-        }
-
-        file_put_contents(
-            $path,
-            json_encode($states, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE),
-            LOCK_EX
+        $states = json_decode(
+            $disk->get('plugins.json'),
+            true
         );
-    }
 
-    public function all(): array
-    {
-        $items = [];
-        foreach ($this->plugins as $plugin) {
-            $name = $plugin->getName();
-            $items[] = [
-                'name' => $name,
-                'commands' => array_keys($plugin->getCommands()),
-                'enabled' => $this->enabled[$name] ?? false,
-            ];
-        }
-        return $items;
+        return is_array($states) ? $states : [];
     }
 }
