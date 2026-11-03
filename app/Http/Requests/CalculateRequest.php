@@ -14,9 +14,17 @@ class CalculateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'city' => ['required', 'string', 'max:100'],
+            'city' => [
+                'required',
+                'string',
+                'max:100',
+            ],
 
-            'neighborhood' => ['required', 'string', 'max:100'],
+            'neighborhood' => [
+                'required',
+                'string',
+                'max:100',
+            ],
 
             'price' => [
                 'required',
@@ -25,9 +33,11 @@ class CalculateRequest extends FormRequest
                 'max:9000000000000000',
             ],
 
+            // نوع ساختمان
             'propertyType' => [
                 'required',
-                'in:apartment,villa,house',
+                'string',
+                'in:apartment,villa,mall,dormitory',
             ],
 
             'area' => [
@@ -37,10 +47,11 @@ class CalculateRequest extends FormRequest
                 'max:10000',
             ],
 
+            // نوع کاربری ملک
             'usage' => [
                 'required',
                 'string',
-                'max:100',
+                'in:residential,commercial,office,doc',
             ],
 
             'rooms' => [

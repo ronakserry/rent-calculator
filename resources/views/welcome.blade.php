@@ -10,15 +10,11 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
-@include('AddModule')
 <body class="min-h-screen bg-primary text-white">
-
     <section class="centre mx-auto mt-8 h-auto w-3/4 rounded-xl bg-secondary p-6 shadow-xl">
-
         <h6 class="Title mb-6 text-center text-2xl font-bold">
             تعیین رهن و اجاره
         </h6>
-
         <div class="centreDiv mx-auto flex w-full flex-col items-stretch justify-center gap-6 lg:flex-row">
             <div class="rightInput w-full space-y-4 lg:w-1/2">
                 <div class="grid grid-cols-2 gap-6">
@@ -92,7 +88,7 @@
                         <input
                             id="price"
                             type="number"
-                            min="0"
+                            min="1"
                             step="1"
                             class="w-full rounded-md border border-border bg-transparent p-2 text-white outline-none focus:ring-0 focus:border-border"
                         >
@@ -107,10 +103,10 @@
                             id="propertyType"
                             class="w-full rounded-md border border-border bg-transparent p-2 text-white outline-none focus:ring-0 focus:border-border"
                         >
-                            <option value="villa" id="villa">ویلایی</option>
-                            <option value="apartment" id="apartment">آپارتمانی</option>
-                            <option value="mall" id="mall">مجتمع تجاری</option>
-                            <option value="dormitory" id="dormitory">خوابگاه</option>
+                            <option value="villa">ویلایی</option>
+                            <option value="apartment">آپارتمانی</option>
+                            <option value="mall">مجتمع تجاری</option>
+                            <option value="dormitory">خوابگاه</option>
                         </select>
                     </div>
 
@@ -122,11 +118,14 @@
                         <input
                             id="area"
                             type="number"
+                            min="1"
+                            max="10000"
                             value="300"
                             class="w-full rounded-md border border-border bg-transparent p-2 text-white outline-none focus:ring-0 focus:border-border"
                         >
                     </div>
 
+                    <!-- کاربری -->
                     <div>
                         <label for="usage" class="mb-2 block">
                             کاربری<span class="text-accent">*</span>:
@@ -136,13 +135,14 @@
                             id="usage"
                             class="w-full rounded-md border border-border bg-transparent p-2 text-white outline-none focus:ring-0 focus:border-border"
                         >
-                            <option value="residential" id="residential">مسکونی</option>
-                            <option value="office" id="office">دفتر</option>
-                            <option value="doc" id="doc">مطب</option>
-                            <option value="commercial" id="commercial">تجاری</option>
+                            <option value="residential">مسکونی</option>
+                            <option value="office">دفتر</option>
+                            <option value="doc">مطب</option>
+                            <option value="commercial">تجاری</option>
                         </select>
                     </div>
 
+                    <!-- تعداد اتاق -->
                     <div>
                         <label for="rooms" class="mb-2 block">
                             تعداد اتاق:
@@ -159,15 +159,17 @@
                         </select>
                     </div>
 
+                    <!-- طبقه -->
                     <div>
                         <label for="floor" class="mb-2 block">
-                            طبقه<span class="text-accent">*</span>:
+                            طبقه:
                         </label>
 
                         <input
                             id="floor"
                             type="number"
                             min="0"
+                            max="200"
                             step="1"
                             class="w-full rounded-md border border-border bg-transparent p-2 text-white outline-none focus:ring-0 focus:border-border"
                         >
@@ -254,13 +256,11 @@
                     >
                         محاسبه
                     </button>
-
                 </div>
-
             </div>
-
             <div class="hidden w-px shrink-0 bg-border lg:block"></div>
             <div class="leftInput w-full space-y-4 lg:w-1/2">
+
                 <div>
                     <label for="fullRent" class="mb-2 block">
                         مبلغ رهن کامل:
@@ -268,7 +268,7 @@
 
                     <p>
                         این مبلغ با توجه به ویژگی‌های انتخاب شده،
-                        مخصوصا عرف شهر، محله و متراژ محاسبه می‌شود.
+                        مخصوصاً عرف شهر، محله و متراژ محاسبه می‌شود.
                     </p>
 
                     <input
@@ -283,38 +283,36 @@
                     <label class="mb-2 block">
                         مبلغ رهن و اجاره:
                     </label>
-
                     <div class="grid grid-cols-2 gap-6">
-
                         <input
                             id="estimatedDeposit"
                             type="text"
                             readonly
                             class="w-full rounded-xl border border-border bg-transparent p-6 text-white outline-none focus:ring-0 focus:border-border"
                         >
-
                         <input
                             id="estimatedRent"
                             type="text"
                             readonly
                             class="w-full rounded-xl border border-border bg-transparent p-6 text-white outline-none focus:ring-0 focus:border-border"
                         >
-
                     </div>
                 </div>
+
+
                 <section class="statics">
                     <label class="mb-2 block">
                         مقایسه با خانه‌های مشابه در محله:
                     </label>
-                    <div class="staticsBox" id="staticsBox"></div>
+                    <div
+                        class="staticsBox mt-4 space-y-3"
+                        id="staticsBox"
+                    >
+                        <p class="text-center text-gray-300">
+                            برای مشاهده خانه‌های مشابه، ابتدا محاسبه را انجام دهید.
+                        </p>
+                    </div>
                 </section>
-                <div
-                    class="staticsBox mt-4 space-y-3"
-                    id="staticsBox"
-                >
-                    <p class="text-center text-gray-300">
-                        برای مشاهده خانه‌های مشابه، ابتدا محاسبه را انجام دهید.
-                    </p>
             </div>
         </div>
     </section>
@@ -323,4 +321,5 @@
 
 </body>
 </html>
+
 

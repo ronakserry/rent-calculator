@@ -1,4 +1,3 @@
-
 const get = (id) => document.getElementById(id);
 
 document.addEventListener('DOMContentLoaded', () => {
