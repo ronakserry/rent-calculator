@@ -1087,7 +1087,6 @@ document.addEventListener('DOMContentLoaded', function () {
             fieldCounter = 0;
             addField();
 
-            // پنجره پس از نمایش پیام موفقیت بسته می‌شود.
             setTimeout(function () {
                 if (modal) {
                     modal.classList.add('hidden');

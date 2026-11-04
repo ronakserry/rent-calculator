@@ -313,7 +313,48 @@
             </div>
         </div>
     </section>
+    @php
+    $customPlugins = collect(
+        app(\App\Core\PluginManager::class)->all()
+    )->filter(fn ($plugin) =>
+        ($plugin['custom'] ?? false) &&
+        ($plugin['enabled'] ?? false)
+    );
+    @endphp
 
+    @if ($customPlugins->isNotEmpty())
+        <section class="mx-auto mt-8 mb-8 w-3/4 rounded-xl bg-secondary p-6 shadow-xl">
+            <h2 class="mb-6 text-center text-2xl font-bold">
+                پلاگین‌های اضافه‌شده
+            </h2>
+
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                @foreach ($customPlugins as $plugin)
+                    <article
+                        class="rounded-xl border border-border bg-primary/40 p-5"
+                        data-custom-plugin="{{ $plugin['id'] }}"
+                    >
+                        <div class="flex items-center gap-3">
+                            <span class="text-2xl">🧩</span>
+
+                            <h3 class="font-bold">
+                                {{ $plugin['title'] }}
+                            </h3>
+                        </div>
+
+                        <p class="mt-3 text-sm text-gray-300">
+                            {{ $plugin['description'] }}
+                        </p>
+
+                        <p class="mt-3 text-xs text-gray-400">
+                            دسته‌بندی:
+                            {{ $plugin['category'] ?? 'سایر' }}
+                        </p>
+                    </article>
+                @endforeach
+            </div>
+        </section>
+    @endif
     @include('AddModule')
 
 </body>

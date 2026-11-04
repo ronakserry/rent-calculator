@@ -154,50 +154,34 @@ class PluginManager
     }
 
     
-public function syncRegistry(): void
-{
-    $this->registry->unregisterAll();
-    foreach (self::CATALOG as $id => $plugin) {
-        if (
-            !$this->isEnabled($id) ||
-            !$plugin['class']
-        ) {
-            continue;
-        }
-
-        $instance = $this->container->make(
-            $plugin['class']
-        );
-
-        if (!$instance instanceof PluginInterface) {
-            continue;
-        }
-
-        foreach ($instance->getCommands() as $command => $handler) {
-            $this->registry->register(
-                $command,
-                $handler
+    public function syncRegistry(): void
+    {
+        $this->registry->unregisterAll();
+    
+        foreach (self::CATALOG as $id => $plugin) {
+            if (
+                !$this->isEnabled($id) ||
+                !$plugin['class']
+            ) {
+                continue;
+            }
+    
+            $instance = $this->container->make(
+                $plugin['class']
             );
+    
+            if (!$instance instanceof PluginInterface) {
+                continue;
+            }
+    
+            foreach ($instance->getCommands() as $command => $handler) {
+                $this->registry->register(
+                    $command,
+                    $handler
+                );
+            }
         }
     }
-
-    $customHandler = \App\Plugins\Custom\CustomPluginHandler::class;
-
-    foreach ($this->definitions->all() as $plugin) {
-        $id = $plugin['id'] ?? null;
-
-        if (!$id || !$this->isEnabled($id)) {
-            continue;
-        }
-
-        $command = 'custom.' . $id;
-
-        $this->registry->register(
-            $command,
-            $customHandler
-        );
-    }
-}
 
 
     private function states(): array
